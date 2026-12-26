@@ -36,11 +36,51 @@ export function mustAttend(attended, delivered, threshold = DEFAULT_THRESHOLD) {
   return Math.max(0, Math.ceil((t * delivered - attended) / (1 - t)))
 }
 
+/** Projected percentage after attending `attendedNext` of `totalNext` upcoming classes. */
+export function projectPercent(attended, delivered, attendedNext, totalNext) {
+  return percentage(attended + attendedNext, delivered + totalNext)
+}
+
 export function toneFor(percent, threshold = DEFAULT_THRESHOLD) {
   if (percent >= threshold + 10) return 'good'
   if (percent >= threshold) return 'ok'
   if (percent >= threshold - 10) return 'warn'
   return 'danger'
+}
+
+/** Consecutive logged days (ending today or yesterday) with no absence. */
+export function attendanceStreak(entries, subjectId = null) {
+  const list = subjectId ? entries.filter((e) => e.subject_id === subjectId) : entries
+  if (!list.length) return 0
+  const byDate = new Map()
+  for (const e of list) {
+    if (!byDate.has(e.date)) byDate.set(e.date, [])
+    byDate.get(e.date).push(e.status)
+  }
+  const d = new Date()
+  const key = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+  if (!byDate.has(key(d))) d.setDate(d.getDate() - 1) // allow streak to continue from yesterday
+  let streak = 0
+  while (byDate.has(key(d))) {
+    const statuses = byDate.get(key(d))
+    if (statuses.some((s) => s === 'absent')) break
+    streak++
+    d.setDate(d.getDate() - 1)
+  }
+  return streak
+}
+
+/** CSV export for college attendance submissions. */
+export function toCSV(entries, subjects) {
+  const byId = Object.fromEntries(subjects.map((s) => [s.id, s]))
+  const rows = [['Date', 'Subject', 'Code', 'Status']]
+  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date))
+  for (const e of sorted) {
+    const s = byId[e.subject_id]
+    const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    rows.push([e.date, s?.name || 'Deleted subject', s?.code || '', e.status].map(escape).join(','))
+  }
+  return rows.join('\r\n')
 }
 
 export const STYLES = {

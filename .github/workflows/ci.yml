@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --check scripts/backup.mjs
+      - run: npm test -- --run
+      - run: npm run build
+      - name: Check for accidental secrets
+        run: |
+          if grep -R -n -E 'eyJ[A-Za-z0-9_-]{20,}|sb_secret_|-----BEGIN PRIVATE KEY' src public supabase .github; then
+            echo "Potential secret found in repository" && exit 1
+          fi

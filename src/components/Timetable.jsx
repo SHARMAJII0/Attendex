@@ -1,22 +1,29 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CalendarDays, Clock, MapPin, Plus, Trash2, User2, X } from 'lucide-react'
 import { DAY_NAMES } from '../lib/attendance'
 import { addTimetable, deleteTimetable } from '../lib/store'
+import ConfirmDialog from './ConfirmDialog'
+import EmptyState from './EmptyState'
 
 const todayDay = () => (new Date().getDay() + 6) % 7 // Monday = 0
 
-export default function Timetable({ data, user, onRefresh, onToast }) {
+export default function Timetable({ data, user, onRefresh, onToast, mutate }) {
   const { subjects, timetable } = data
   const [day, setDay] = useState(todayDay())
   const [open, setOpen] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState(null)
   const [form, setForm] = useState({
-    subject_id: subjects[0]?.id || '',
+    subject_id: '',
     day: todayDay(),
     start_time: '09:00',
     end_time: '10:00',
     room: '',
     teacher: '',
   })
+
+  useEffect(() => {
+    if (!form.subject_id && subjects.length) setForm((f) => ({ ...f, subject_id: subjects[0].id }))
+  }, [subjects, form.subject_id])
 
   const subjectById = Object.fromEntries(subjects.map((s) => [s.id, s]))
   const classes = timetable.filter((t) => Number(t.day) === day).sort((a, b) => a.start_time.localeCompare(b.start_time))
@@ -33,6 +40,7 @@ export default function Timetable({ data, user, onRefresh, onToast }) {
         teacher: form.teacher || s?.teacher || '',
       }, user)
       setOpen(false)
+      setDay(Number(form.day))
       await onRefresh()
       onToast('Class added to timetable')
     } catch (err) {
@@ -42,16 +50,14 @@ export default function Timetable({ data, user, onRefresh, onToast }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs text-[#FF9500] font-semibold uppercase tracking-widest">Weekly schedule</p>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mt-1">Timetable</h1>
           <p className="text-sm text-neutral-400 mt-1">See all classes with room & teacher info</p>
         </div>
-        <button
-          onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-2 bg-[#FF9500] hover:bg-[#ff7a00] text-black font-bold text-sm rounded-xl px-4 py-2.5 transition shrink-0"
-        >
+        <button onClick={() => setOpen((v) => !v)}
+          className="flex items-center gap-2 bg-[#FF9500] hover:bg-[#ff7a00] text-black font-bold text-sm rounded-xl px-4 py-2.5 transition shrink-0">
           {open ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
           <span className="hidden sm:inline">{open ? 'Close' : 'Add class'}</span>
         </button>
@@ -87,12 +93,12 @@ export default function Timetable({ data, user, onRefresh, onToast }) {
             </div>
             <div>
               <label className="block text-xs text-neutral-400 mb-1.5">Room</label>
-              <input value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} placeholder="Room 204"
+              <input maxLength={60} value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} placeholder="Room 204"
                 className="w-full bg-[#0e0e0e] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-sm" />
             </div>
             <div className="sm:col-span-3">
               <label className="block text-xs text-neutral-400 mb-1.5">Teacher</label>
-              <input value={form.teacher} onChange={(e) => setForm({ ...form, teacher: e.target.value })} placeholder="Prof. A. Kapoor"
+              <input maxLength={120} value={form.teacher} onChange={(e) => setForm({ ...form, teacher: e.target.value })} placeholder="Prof. A. Kapoor"
                 className="w-full bg-[#0e0e0e] border border-[#2a2a2a] rounded-xl px-3 py-2.5 text-sm" />
             </div>
           </div>
@@ -100,7 +106,7 @@ export default function Timetable({ data, user, onRefresh, onToast }) {
         </form>
       )}
 
-      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
         {DAY_NAMES.map((d, i) => (
           <button key={d} onClick={() => setDay(i)}
             className={`px-4 py-2 rounded-xl text-xs font-semibold shrink-0 border transition ${
@@ -122,7 +128,12 @@ export default function Timetable({ data, user, onRefresh, onToast }) {
         </div>
 
         {classes.length === 0 ? (
-          <p className="text-sm text-neutral-500 text-center py-8">No classes scheduled for {DAY_NAMES[day]}.</p>
+          <EmptyState
+            icon={CalendarDays}
+            title={`No classes on ${DAY_NAMES[day]}`}
+            description="Enjoy the free day, or add a class slot to your timetable."
+            action={<button onClick={() => { setForm((f) => ({ ...f, day })); setOpen(true) }} className="text-xs font-bold text-[#FF9500]">Add a class →</button>}
+          />
         ) : (
           <div className="space-y-3">
             {classes.map((t) => {
@@ -142,13 +153,7 @@ export default function Timetable({ data, user, onRefresh, onToast }) {
                       <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{t.start_time} – {t.end_time}</span>
                     </div>
                   </div>
-                  <button
-                    onClick={async () => {
-                      try { await deleteTimetable(t.id, user); await onRefresh(); onToast('Class removed') }
-                      catch (err) { onToast(err.message, 'error') }
-                    }}
-                    className="text-neutral-600 hover:text-red-400 transition" aria-label="Delete class"
-                  >
+                  <button onClick={() => setPendingDelete(t)} className="text-neutral-600 hover:text-red-400 transition" aria-label="Delete class">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -157,6 +162,26 @@ export default function Timetable({ data, user, onRefresh, onToast }) {
           </div>
         )}
       </section>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Remove class slot?"
+        message="This removes the class from your timetable only; attendance records stay intact."
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          const target = pendingDelete
+          setPendingDelete(null)
+          try {
+            await mutate(
+              () => deleteTimetable(target.id, user),
+              (prev) => ({ ...prev, timetable: prev.timetable.filter((x) => x.id !== target.id) }),
+            )
+            onToast('Class removed')
+          } catch {
+            // handled by mutate
+          }
+        }}
+      />
     </div>
   )
 }

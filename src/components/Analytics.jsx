@@ -1,15 +1,22 @@
 import { useMemo, useState } from 'react'
 import { BarChart3, SlidersHorizontal } from 'lucide-react'
 import { canMiss, formatDate, mustAttend, summarize } from '../lib/attendance'
+import { useDebounce } from '../lib/hooks'
+import EmptyState from './EmptyState'
 
 export default function Analytics({ data, threshold }) {
   const { subjects, entries } = data
-  const summary = summarize(entries)
+  const summary = data.summary?.overall || summarize(entries)
   const [target, setTarget] = useState(threshold)
+  const [query, setQuery] = useState('')
+  const debounced = useDebounce(query, 200)
 
   const perSubject = useMemo(
-    () => subjects.map((s) => ({ ...s, ...summarize(entries, s.id) })).sort((a, b) => a.percent - b.percent),
-    [subjects, entries],
+    () => subjects
+      .map((s) => ({ ...s, ...(data.summary?.bySubject?.[s.id] || summarize(entries, s.id)) }))
+      .filter((s) => !debounced || [s.name, s.code, s.teacher].some((v) => String(v || '').toLowerCase().includes(debounced.toLowerCase())))
+      .sort((a, b) => a.percent - b.percent),
+    [subjects, entries, data.summary, debounced],
   )
 
   const trend = useMemo(() => {
@@ -42,7 +49,7 @@ export default function Analytics({ data, threshold }) {
           <p className="text-[11px] text-neutral-500 mt-1">{summary.attended} of {summary.delivered} classes</p>
         </div>
         <div className="card p-5">
-          <p className="text-xs text-neutral-500">Attendance rate</p>
+          <p className="text-xs text-neutral-500">On-time rate</p>
           <p className="text-3xl font-black tracking-tight text-emerald-400 mt-2">
             {summary.delivered ? Math.round((summary.present / summary.delivered) * 100) : 100}%
           </p>
@@ -55,14 +62,18 @@ export default function Analytics({ data, threshold }) {
         </div>
       </div>
 
-      {/* Subject breakdown */}
       <section className="card p-6">
-        <div className="flex items-center gap-2 mb-5">
-          <BarChart3 className="w-4 h-4 text-[#FF9500]" />
-          <h3 className="font-bold">Subject-wise breakdown</h3>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-[#FF9500]" />
+            <h3 className="font-bold">Subject-wise breakdown</h3>
+          </div>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter subjects…"
+            className="bg-[#0e0e0e] border border-[#2a2a2a] rounded-xl px-3 py-2 text-xs w-full sm:w-52 placeholder:text-neutral-600"
+            aria-label="Filter subjects in analytics" />
         </div>
         {perSubject.length === 0 ? (
-          <p className="text-sm text-neutral-500 text-center py-6">No subjects yet.</p>
+          <EmptyState icon={BarChart3} title="No subjects to compare" description="Add subjects or adjust your filter." />
         ) : (
           <div className="space-y-4">
             {perSubject.map((s) => {
@@ -89,12 +100,11 @@ export default function Analytics({ data, threshold }) {
       </section>
 
       <div className="grid lg:grid-cols-2 gap-6">
-        {/* Recent daily trend */}
         <section className="card p-6">
           <h3 className="font-bold mb-1">Daily trend</h3>
-          <p className="text-xs text-neutral-500 mb-5">Last {trend.length} days with classes</p>
+          <p className="text-xs text-neutral-500 mb-5">Last {trend.length} days with classes (recent page)</p>
           {trend.length === 0 ? (
-            <p className="text-sm text-neutral-500 py-6 text-center">No data yet.</p>
+            <EmptyState icon={BarChart3} title="No trend data yet" description="Log a few classes to see your daily pattern." />
           ) : (
             <div className="flex items-end gap-2 h-40">
               {trend.map((d) => {
@@ -119,7 +129,6 @@ export default function Analytics({ data, threshold }) {
           </div>
         </section>
 
-        {/* What-if calculator */}
         <section className="card p-6">
           <div className="flex items-center gap-2 mb-1">
             <SlidersHorizontal className="w-4 h-4 text-[#FF9500]" />
@@ -130,11 +139,9 @@ export default function Analytics({ data, threshold }) {
             <span className="text-sm text-neutral-400">Target threshold</span>
             <span className="text-2xl font-black text-[#FF9500]">{target}%</span>
           </div>
-          <input
-            type="range" min={50} max={95} step={1} value={target}
+          <input type="range" min={50} max={95} step={1} value={target}
             onChange={(e) => setTarget(Number(e.target.value))}
-            className="w-full accent-[#FF9500]"
-          />
+            className="w-full accent-[#FF9500]" aria-label="Target threshold" />
           <div className="grid grid-cols-2 gap-3 mt-6">
             <div className="rounded-2xl bg-[#FF9500]/10 border border-[#FF9500]/20 p-4">
               <p className="text-[11px] text-neutral-400">Classes you can miss</p>

@@ -1,0 +1,31 @@
+name: Database Backup
+
+on:
+  schedule:
+    - cron: '0 3 * * 0' # weekly, Sunday 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Dump database (14-backup retention)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: node scripts/backup.mjs ./backups
+      - name: Upload encrypted-safe backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: attendex-db-backup
+          path: backups/*.dump
+          retention-days: 30
+          if-no-files-found: error
