@@ -71,3 +71,12 @@ input:focus, select:focus {
 .no-scrollbar {
   -ms-overflow-style: none;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in, .animate-pulse {
+    animation: none !important;
+  }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+  }
+}
